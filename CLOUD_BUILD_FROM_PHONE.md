@@ -1,145 +1,112 @@
-# Сборка APK с телефона — GitHub Actions + GameCI (без ПК)
+# Сборка APK с телефона — рабочая инструкция (Unity Personal, без ПК)
 
-Ты получаешь готовый APK из облака: GitHub бесплатно даёт раннер `ubuntu-latest`, `game-ci/unity-builder@v4`
-поднимает Unity 6 + Android-модуль в докере, наш `BuildScript.BuildAndroidApk` создаёт URP-ассеты,
-запекает NavMesh, применяет Player Settings и собирает `build/MetroS25.apk`.
+Проверено: APK собран 2027-01-01 на GitHub Actions, `Errors: 0 / Warnings: 0`
+(run #53180812190). Ни .ulf, ни GameCI, ни docker — только Unity Hub CLI + перенос лицензии.
 
-Файлы в репозитории:
+---
 
-| Файл | Что делает |
+## 0. Что уже настроено (ничего делать не нужно)
+
+| Что | Где |
 | --- | --- |
-| `.github/workflows/activation.yml` | выдаёт `.alf` для одноразовой активации Unity Personal |
-| `.github/workflows/build-android.yml` | собственно сборка APK (ручной запуск, выбор release/dev), артефакты 14 дней |
-| `tools/github/00-setup.yml` | исходник того самого одноразового файла, который ты вставляешь на шаге 4 |
+| Workflow сборки | `.github/workflows/unity-hub-cli-build.yml` |
+| Секрет с лицензией | `UNITY_LICENSE_XML_B64` (≈3.5 КБ base64, `UnityEntitlementLicense.xml`) |
+| Резолвер системных библиотек | `tools/ci/fix-shared-libs.sh` |
+| Кеш редактора | `actions/cache` на `~/Unity/Hub/Editor` (первый прогон качает ~5 ГБ, дальше ~1 мин) |
+
+Запуск: **Actions → «Build Android APK — Unity Hub CLI» → Run workflow**, выбрать задачу:
+
+| Задача | Что делает | Время |
+| --- | --- | --- |
+| `license-check` | только лицензия: восстановить → machine-id → `unity license status` | ~1.5 мин |
+| `scene-check` | открыть сцену в редакторе и упасть, если есть `Parser Failure` / `error CS` | ~6 мин |
+| `build` | полная release-сборка → `build/MetroS25.apk` в артефактах | ~10–15 мин |
+| `build-dev` | то же, но development APK (Profilers, `MetroS25_dev.apk`) | ~10–15 мин |
+
+Артефакт скачивается с телефона: **Actions → нужный run → Artifacts → `MetroS25-build-apk`**.
+Внутри: `MetroS25.apk`, `build_report_release.txt`, `build_android_release.log`, `apk.sha256`.
 
 ---
 
-## Чеклист: 7 шагов, всё в браузере телефона
+## 1. Почему не GameCI и не `.ulf`
 
-1. **Скачай `MetroS25.zip`** из рабочей папки на телефон (Загрузки).
-2. **Репозиторий уже создан** (`malinindmitriy772-create/metro-s25`, Public). Если начнёшь с нуля: `github.com/new` → Public → *Create repository*.
-3. **Загрузи архив**: репозиторий → *Add file* → *Upload files* → `MetroS25.zip` → *Commit changes*. (Папку с телефона загрузить нельзя, один zip — можно.)
-4. **Вставь один файл** — *Add file* → *Create new file* → имя ровно `.github/workflows/00-setup.yml` → вставь код из блока **«Код для шага 4»** ниже → *Commit changes*. Затем *Actions* → **00 setup (unpack + .alf)** → *Run workflow* (5–10 мин). Этот один запуск и распаковывает проект в репозиторий (150 файлов), и сразу запрашивает `.alf`.
-5. **Скачай `.alf`** из артефакта **unity-activation-file-alf** этого же запуска → распакуй «Мои файлы» → открой `license.unity3d.com/manual` → загрузи `.alf` → **Unity Personal / free** → скачай `Unity_v6000.x.ulf`.
-6. **Положи лицензию и логин в секреты**: *Settings* → *Secrets and variables* → *Actions* → *New repository secret* три раза: `UNITY_LICENSE` (весь текст `.ulf`; открыть как текст удобно через Google Drive → Google Документы), `UNITY_EMAIL`, `UNITY_PASSWORD` (буквы+цифры, спецсимволы ломают активацию).
-7. **Собери APK**: *Actions* → **Build Android APK** → *Run workflow* → `release` → через 15–20 мин в артефакте **MetroS25-release-apk** лежит `build/MetroS25.apk`; размер и **SHA256** видны прямо на странице запуска в блоке *Summary*.
+Unity больше не выдаёт `.ulf` для **Personal**: в портале ручной активации
+(https://license.unity3d.com/manual) остались только Plus/Pro с серийником. Поэтому
+`game-ci/unity-builder` с секретом `UNITY_LICENSE` для Personal неработоспособен — файл взять негде.
+Рабочий файл `activation.yml` оставлен в репозитории только как исторический артефакт.
 
----
+Официальный headless-путь для Personal — **Unity Hub CLI 1.4.0 (beta)**:
 
-### Код для шага 4 (вставь целиком, 32 строки)
-
-```yaml
-name: 00 setup (unpack + .alf)
-# Единственный файл, который нужно вставить руками (телефон): .github/workflows/00-setup.yml
-# Делает сразу две вещи за один запуск:
-#   1) распаковывает загруженный MetroS25.zip в корень репозитория и коммитит его;
-#   2) сразу запрашивает файл активации Unity (.alf) и кладёт его в артефакты.
-# После запуска этот файл удаляет сам себя - дальше живут build-android.yml и activation.yml.
-on: workflow_dispatch
-permissions:
-  contents: write
-jobs:
-  setup:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
-          sudo apt-get clean; docker system prune -af --volumes || true; df -h /
-      - name: Unpack MetroS25.zip
-        run: |
-          set -e
-          z=$(ls *.zip | head -1); mkdir -p /tmp/u; unzip -q -o "$z" -d /tmp/u
-          [ -d /tmp/u/Assets ] && s=/tmp/u || s=$(dirname $(find /tmp/u -maxdepth 3 -name Assets -type d | head -1))
-          cp -a "$s"/. . ; rm -f "$z" .github/workflows/00-setup.yml
-          git config user.name ci ; git config user.email ci@users.noreply.github.com
-          git add -A ; git commit -m "unpack MetroS25" || true ; git push
-      - name: Request Unity activation file
-        id: alf
-        uses: game-ci/unity-request-activation-file@v2
-        with:
-          unityVersion: 6000.0.32f1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: unity-activation-file-alf
-          path: ${{ steps.alf.outputs.filePath }}
-          retention-days: 14
-          if-no-files-found: error
+```bash
+unity auth login                                   # один раз, в браузере жмём Allow Login Request
+unity license activate --personal --accept-eula    # без браузера, сразу выдаёт файл лицензии
 ```
 
-Этот шаг сам себя удаляет из репозитория после успешного запуска; в репозитории остаются
-`build-android.yml` и `activation.yml`. Если второй шаг внутри него (запрос `.alf`) почему-то упадёт —
-проект уже распакован и закоммичен, тогда просто запусти **Actions → Unity license activation (.alf)**
-отдельно, результат тот же.
+Активация создаёт `~/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml`, привязанный к
+`Legacy.MachineBinding1/2`, который **равен `/etc/machine-id`** машины активации. Workflow подставляет
+этот machine-id внутри эфемерного раннера (`sudo`), и редактор стартует с валидной лицензией:
 
-## Кто что делает (важно)
-
-Всё, что требует **входа в аккаунт**, может сделать только ты — у агента нет ни твоей сессии GitHub, ни
-доступа к Unity-аккаунту, и пароли в чат он не спрашивает. Поэтому разделение такое:
-
-| Шаг | Кто | Комментарий |
-| --- | --- | --- |
-| 1–4 (репозиторий, zip, вставка `00-unpack.yml`, запуск) | **ты** | 4 клика; сниппет уже протестирован в реальном git-репозитории |
-| 5 (`.alf`) | **ты** запускаешь, агент смотрит статус | страница запуска публичного репо читается без входа |
-| 6 (`license.unity3d.com`, `.ulf`) | **ты** | вход в Unity-аккаунт |
-| 7 (секреты) | **ты** | значения секретов не должны попадать в чат/логи |
-| 8 (Build Android APK) | **ты** запускаешь → **агент** следит | пришли ссылку вида `github.com/<ты>/metro-s25/actions/runs/<id>` — агент прочитает статус, шаг и аннотации с ошибкой |
-| 9 (скачать артефакт) | **ты** | артефакты GitHub отдаёт только после входа |
-
-Если сборка упала — пришли ссылку на запуск (и/или текст из блока **Summary**): агент по аннотациям и
-шагам скажет причину и пришлёт исправленный файл, который ты просто перезагрузишь через
-*Add file → Upload files* (или *Edit → вставить*).
-
-## Что делает `build-android.yml` (по шагам)
-
-| Шаг | Зачем |
-| --- | --- |
-| checkout | клонирует репозиторий |
-| **free disk space** | удаляет ненужные раннеру SDK: `/usr/local/lib/android` (~9 ГБ), `/usr/share/dotnet`, `/opt/ghc`, CodeQL, boost, `docker system prune`; печатает `df -h` до/после — Unity + IL2CPP нужно ~30 ГБ |
-| cache `Library` | кэш импорта по хэшу `Assets/Packages/ProjectSettings` — экономит ~50% времени |
-| cache `~/.cache/unity3d` | кэш инкрементальной сборки IL2CPP (Bee) |
-| `game-ci/unity-builder@v4` | `unityVersion: 6000.0.32f1`, `targetPlatform: Android`, `androidExportType: androidPackage`, `buildMethod` = `BuildScript.BuildAndroidApk` (или `…Development` для dev), `allowDirtyBuild: true`, `customParameters: -accept-apiupdate` |
-| verify artifacts | `ls -lh build/`, `sha256sum` APK, печать `build_report_*.txt` |
-| **publish run summary** | пишет в `$GITHUB_STEP_SUMMARY` отчёт, размер и **SHA256** APK и последние 80 строк лога — всё видно на странице запуска с телефона, без скачивания артефактов |
-| upload-artifact | `build/MetroS25.apk`, `build/build_report_release.txt`, `build/build_android_release.log` (+ dev-варианты), `retention-days: 14`, `if: always()` — лог доступен даже при падении |
-
-Почему `allowDirtyBuild: true`: сборка **законно** пишет в проект — создаёт `Assets/Settings/URP_*.asset`,
-`Assets/Scenes/TunnelNavMesh.asset`, сохраняет сцену и маркер бутстрапа. Без этого флага GameCI валит джоб
-на «dirty repository».
-
-Почему нашему `buildMethod` хватает одной строки: GameCI не запускает свой build-скрипт, он считает сборку
-успешной, если Unity вернул `0`. `BuildScript.BuildAndroidApk` сам вызывает `EditorApplication.Exit(0/1)`,
-поэтому падение сборки честно валит workflow (а не «зелёный» джоб с пустым artifacts).
-
-Лог `build/build_android_release.log` создаёт сам Editor-скрипт (зеркалит сообщения редактора в файл),
-потому что в CI Unity запускает GameCI, а не наши `build_apk.sh`/`build_apk.bat`.
+```
+product        type      expires
+Unity Personal Assigned
+Asset Store    Assigned
+```
 
 ---
 
-## Стоимость времени
+## 2. Когда лицензия «протухнет» и как обновить секрет
 
-* Публичный репозиторий — Actions бесплатны и без лимита минут (лимит на приватные: 2000 мин/мес).
-* Один release-билд: ~15–20 мин первый, ~7–10 мин с кэшем `Library`.
-* Параллельные запуски отменяются (`concurrency: cancel-in-progress`), чтобы не жечь минуты.
+`UnityEntitlementLicense.xml` имеет срок (в нашем случае `UpdateDate 2027-01-31`) и привязан к одной
+машине. Симптом: задача `license-check` краснеет с сообщением «Unity Personal не активна».
+Тогда нужно один раз пере-активировать лицензию и заменить секрет.
 
-## Если что-то не так
+**Вариант А (в песочнице агента, если сессия CLI ещё жива):**
 
-| Симптом | Причина / что делать |
-| --- | --- |
-| `No such file or directory: Assets` | шаг 4 не выполнен (архив ещё не распакован) |
-| `License is not activated` / `No valid Unity license` | секрет `UNITY_LICENSE` пустой/битый, либо истёк `.ulf` → повтори шаги 5–6 |
-| `Failed to activate with the specified license` | в `UNITY_PASSWORD` спецсимволы → смени пароль на буквы+цифры или обнови секрет |
-| `Preflight: Android module: MISSING` в `build_report` | образ без Android-модуля (опечатка в `unityVersion`) — версия должна быть ровно `6000.0.32f1` |
-| `No space left on device` | шаг free-disk-space не отработал (форк/кастомный раннер) → включи его или используй `jlumbroso/free-disk-space@main` |
-| джоб зелёный, но APK нет | смотри `build_report_*.txt` в артефактах: там `Result`, `BUILD-ERROR:` строки и причина preflight |
-| `dirty` ошибка | должен стоять `allowDirtyBuild: true` (уже стоит) |
-| сборка падает через 2–3 месяца | истёк Personal-`.ulf` → повтори шаги 5–6 |
-| `failed to find target with hash string 'android-35'` | в образе Unity 6000.0.32f1 нет SDK-платформы 35 → добавь в `build-android.yml` в `with:` строку `customParameters: -accept-apiupdate -s25TargetSdk 34` (сборка пойдёт на API 34, минимальный останется 29) |
+```bash
+export PATH=$HOME/.local/bin:$PATH HOME=$HOME/uhome
+unity license status                                # если «Assigned» — сессия жива
+unity license activate --personal --accept-eula      # обновить файл
+cd $HOME/.config/unity3d/Unity && tar -czf /tmp/unity_license.tar.gz licenses
+base64 -w0 /tmp/unity_license.tar.gz                # это значение → в секрет UNITY_LICENSE_XML_B64
+```
 
-## Альтернатива шагу 4 (если удобнее git на телефоне)
+**Вариант Б (сессия CLI истекла)** — `unity auth login` снова печатает одноразовую ссылку
+(живёт ~5 минут), её надо открыть в браузере и нажать **Allow Login Request**, затем повторить
+`unity license activate --personal --accept-eula`.
 
-Termux (F-Droid) → `pkg install git unzip` → распакуй `MetroS25.zip` → `git init`, `git remote add origin …`,
-`git push` (нужен Personal Access Token из `github.com/settings/tokens`). Тогда шаг 4 не нужен вообще,
-а одноразовый файл из шага 4 вставлять не нужно вовсе.
+Секрет меняется без кода: **Settings → Secrets and variables → Actions →
+`UNITY_LICENSE_XML_B64` → Update**. Никакие файлы в репозиторий класть не нужно — токен/лицензия
+никогда не должны попадать в коммиты.
+
+---
+
+## 3. Если сборка покраснела — где смотреть
+
+1. **`license-check`** — проблема с лицензией (см. §2).
+2. **`scene-check`** — сцена не парсится или есть `error CS`. В артефакте `scene-check-log-*`
+   ищите `Parser Failure`, `broken GameObject`, `error CS`. Типичные причины: правка YAML руками
+   (корневой ключ класса 114 обязан быть `MonoBehaviour:`, сериализуемые классы — блоками, а не
+   `{...}`) или использование API, удалённого в Unity 6.
+3. **`build`** — в артефакте `build_android_release.log` ищите `error CS` (компиляция),
+   `not found` (системная библиотека — добавьте пакет в `tools/ci/fix-shared-libs.sh`),
+   `Gradle`/`IL2CPP` — обычно нехватка места, шаг `Free disk space` уже чистит образ.
+4. **`Editor already installed in this location`** — кеш восстановил редактор, а шаг установки
+   попытался качать заново; это уже обработано, но если повторится — смените ключ кеша
+   (`...-linux-android-v1` → `v2`).
+
+---
+
+## 4. Локальная сборка (если когда-нибудь появится ПК)
+
+```bash
+# Linux / macOS
+./build_apk.sh
+# Windows
+build_apk.bat
+```
+
+Оба скрипта делают то же, что CI: bootstrap (URP-ассеты, Player Settings, NavMesh, сцена) →
+`-executeMethod BuildScript.BuildAndroidApk`. Результат — `build/MetroS25.apk`.
+
+Требования: Unity Hub, Unity **6000.0.32f1** с модулем **Android Build Support** (SDK/NDK/JDK),
+активированный Personal (в Hub достаточно войти в аккаунт).
