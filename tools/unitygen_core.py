@@ -171,8 +171,35 @@ def script_ref(script_rel):
     return "{fileID: 11500000, guid: %s, type: 3}" % guid_of("Assets/" + script_rel)
 
 
+class BlockMap(dict):
+    """A mapping that must be written in YAML *block* style.
+
+    Unity writes built-in value types (Vector2/3/4, Color, Quaternion) inline as {...}, but
+    serializable classes such as UnityEngine.UI.FontData are always written as nested blocks:
+
+        m_FontData:
+          m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+          m_FontSize: 28
+          ...
+
+    Inline style there makes the Editor reject the whole scene with
+    "Parser Failure ... Expected closing '}'".
+    """
+
+
 def emit_value(key, val, indent):
     pad = " " * indent
+    if isinstance(val, BlockMap):
+        lines = ["%s%s:" % (pad, key)]
+        for k, v in val.items():
+            if isinstance(v, dict):
+                inner = ", ".join("%s: %s" % (ik, iv) for ik, iv in v.items())
+                lines.append("%s  %s: {%s}" % (pad, k, inner))
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                lines.append("%s  %s: %s" % (pad, k, flo(v)))
+            else:
+                lines.append("%s  %s: %s" % (pad, k, v))
+        return "\n".join(lines)
     if isinstance(val, dict):
         inner = ", ".join("%s: %s" % (k, v if isinstance(v, (int, float)) else v) for k, v in val.items())
         return "%s%s: %s" % (pad, key, "{" + inner + "}")
