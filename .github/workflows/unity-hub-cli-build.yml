@@ -99,8 +99,19 @@ jobs:
           tar -xzf /tmp/unity_state.tar.gz -C "$HOME"
           rm -f /tmp/unity_state.tar.gz
           echo "--- restored ---"; ls -l "$HOME/.config/unityhub" | head -20
+          ls -la "$HOME/.local/share/UnityAuthBroker" || true
           export PATH="$HOME/.local/bin:$PATH"
-          unity auth status
+          set +e
+          unity auth status --verbose
+          RC=$?
+          echo "auth_status_exit=$RC"
+          if [ "$RC" -ne 0 ]; then
+            echo "=== json ==="; unity auth status --json --verbose 2>&1 | head -40
+            echo "=== cli log tail ==="; tail -60 "$HOME/.config/unityhub/logs/cli-log.json" 2>/dev/null || true
+            echo "=== broker log ==="; tail -40 "$HOME/.config/unityhub/logs/broker-audit.json" 2>/dev/null || true
+            echo "=== licensing client log ==="; tail -40 "$HOME/.config/unity3d/Unity/Unity.Licensing.Client.log" 2>/dev/null || true
+            exit 1
+          fi
 
       - name: Activate Unity Personal license
         shell: bash
