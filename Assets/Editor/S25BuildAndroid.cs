@@ -383,6 +383,26 @@ namespace MetroS25.EditorTools
         /// </summary>
         private static void ApplyTextureCompressionAstc(StringBuilder report)
         {
+            // Spec section 4: ASTC texture compression for Android.
+            // The documented switch is EditorUserBuildSettings.androidBuildSubtarget; the older
+            // Android UserBuildSettings.AndroidBuildConfig reflection path returns null in Unity 6,
+            // so it is kept only as a fallback.
+            try
+            {
+                EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+                if (EditorUserBuildSettings.androidBuildSubtarget == MobileTextureSubtarget.ASTC)
+                {
+                    report.AppendLine("Texture compression: ASTC (per-texture overrides 4x4 / 6x6)");
+                    return;
+                }
+
+                throw new InvalidOperationException("androidBuildSubtarget did not stick");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[S25] androidBuildSubtarget failed (" + e.Message + "), trying AndroidBuildConfig");
+            }
+
             try
             {
                 Type cfgType = Type.GetType("UnityEditor.Android.UserBuildSettings, UnityEditor.Android.Extensions") ??
@@ -407,7 +427,7 @@ namespace MetroS25.EditorTools
 
                 object astc = Enum.Parse(texFormat.PropertyType, "ASTC");
                 texFormat.SetValue(config, astc);
-                report.AppendLine("Texture compression: ASTC (per-texture overrides 4x4 / 6x6)");
+                report.AppendLine("Texture compression: ASTC via AndroidBuildConfig");
             }
             catch (Exception e)
             {
