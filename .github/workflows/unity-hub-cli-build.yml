@@ -173,9 +173,15 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           export TMPDIR="$RUNNER_TEMP"
-          unity install "$UNITY_VERSION" \
-            -m android --child-modules \
-            --accept-eula -y --no-banner
+          EDITOR_DIR="$HOME/Unity/Hub/Editor/$UNITY_VERSION"
+          ANDROID_DIR="$EDITOR_DIR/Editor/Data/PlaybackEngines/AndroidPlayer"
+          if [ -x "$EDITOR_DIR/Editor/Unity" ] && [ -d "$ANDROID_DIR" ]; then
+            echo "Editor + Android Build Support restored from cache - skipping download"
+          else
+            unity install "$UNITY_VERSION" \
+              -m android --child-modules \
+              --accept-eula -y --no-banner
+          fi
           echo "=== installed editors ==="; unity editors || true
           echo "=== modules ==="; unity modules --no-banner || true
           df -h /
