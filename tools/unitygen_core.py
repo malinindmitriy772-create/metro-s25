@@ -272,9 +272,15 @@ def euler_to_quat(rot):
 
 
 def emit_comp(n, c):
+    # Unity always writes "MonoBehaviour:" as the document root key for class 114 - the concrete
+    # type (Text, Image, CanvasScaler, NavMeshSurface, ...) is identified by m_Script's guid.
+    # Emitting the type name instead makes the Editor bail out with
+    # "Parser Failure ... Expected closing '}'" and "broken GameObject reference. Fixing.".
+    class_id = "114" if c.kind == "MonoBehaviour" else str(c.kind_tag())
+    root_key = "MonoBehaviour" if class_id == "114" else c.kind
     head = [
-        "--- !u!%s &%d" % (("114" if c.kind == "MonoBehaviour" else c.kind_tag()), c.fid),
-        "%s:" % c.kind,
+        "--- !u!%s &%d" % (class_id, c.fid),
+        "%s:" % root_key,
         "  m_ObjectHideFlags: 0",
         "  m_CorrespondingSourceObject: {fileID: 0}",
         "  m_PrefabInstance: {fileID: 0}",
@@ -286,6 +292,13 @@ def emit_comp(n, c):
         head += [
             "  m_EditorHideFlags: 0",
             "  m_Script: %s" % script_ref(c.script_rel),
+            "  m_Name: ",
+            "  m_EditorClassIdentifier: ",
+        ]
+    elif class_id == "114":
+        # m_Script already lives in c.fields; only the remaining boilerplate is missing.
+        head += [
+            "  m_EditorHideFlags: 0",
             "  m_Name: ",
             "  m_EditorClassIdentifier: ",
         ]
