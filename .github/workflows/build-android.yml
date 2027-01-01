@@ -1,0 +1,169 @@
+name: Build Android APK
+
+# Cloud build for the MetroS25 vertical slice - no local PC required.
+# Run it from the phone browser: repo -> Actions -> "Build Android APK" -> Run workflow.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   UNITY_LICENSE   contents of Unity_lic.ulf  (see activation.yml / CLOUD_BUILD_FROM_PHONE.md)
+#   UNITY_EMAIL     your Unity account e-mail
+#   UNITY_PASSWORD  your Unity account password (letters+digits only; special chars are known to break)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Build mode (release -> build/MetroS25.apk, dev -> debuggable APK)"
+        required: true
+        default: release
+        type: choice
+        options:
+          - release
+          - dev
+
+# To also build on every push to main, uncomment (burns ~15 min of the free 2000 min/month per run):
+#  push:
+#    branches: [main]
+#    paths-ignore:
+#      - '**/*.md'
+#      - 'docs/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Unity 6000.0.32f1 · Android · ${{ inputs.mode || 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 1
+
+      # Unity editor (~7 GB) + Android module + IL2CPP + Gradle need ~30 GB of the runner's disk.
+      # GitHub's ubuntu-latest image ships toolchains this project never uses - drop them first.
+      - name: Free disk space (drop unused SDKs and caches)
+        shell: bash
+        run: |
+          echo "--- disk before ---"; df -h /
+          sudo rm -rf /usr/local/lib/android          || true   # host Android SDK  (~9 GB), Unity brings its own
+          sudo rm -rf /usr/share/dotnet               || true   # .NET SDK          (~2 GB)
+          sudo rm -rf /opt/ghc /usr/local/.ghcup       || true   # Haskell           (~2 GB)
+          sudo rm -rf /opt/hostedtoolcache/CodeQL      || true   # CodeQL DBs        (~5 GB)
+          sudo rm -rf /usr/local/share/boost           || true
+          sudo rm -rf /opt/az /usr/share/swift         || true
+          sudo apt-get clean
+          docker system prune -af --volumes            || true
+          echo "--- disk after ---"; df -h /
+          echo "free GB: $(df -BG --output=avail / | tail -1)"
+          # NOTE: /opt/hostedtoolcache is intentionally kept - actions/checkout & upload-artifact
+          # need the pre-installed Node runtime from it.
+
+      # Cuts repeat builds from ~20 min to ~8 min. Key changes when sources change.
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Cache Unity incremental build pipeline (IL2CPP / Bee)
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/_github_home/.cache/unity3d
+          key: Incremental-Android-${{ github.sha }}
+          restore-keys: |
+            Incremental-Android-
+
+      # buildMethod -> Assets/Editor/BuildScript.cs, which sets the exit code itself (0 ok / 1 fail).
+      # GameCI treats a custom buildMethod as successful only when Unity exits 0.
+      # The method also creates URP_Quality60 / URP_Perf120 / ForwardPlusRenderer, bakes the NavMesh,
+      # applies all Galaxy S25 Player Settings, then writes the APK, the build report and the build log.
+      - name: Build APK with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.0.32f1
+          projectPath: .
+          targetPlatform: Android
+          androidExportType: androidPackage
+          buildMethod: ${{ inputs.mode == 'dev' && 'BuildScript.BuildAndroidApkDevelopment' || 'BuildScript.BuildAndroidApk' }}
+          # The build legitimately writes into Assets/Settings, Assets/Scenes and ProjectSettings
+          # (URP assets, baked NavMesh, bootstrap marker), so the tree is dirty afterwards.
+          allowDirtyBuild: true
+          customParameters: -accept-apiupdate
+
+      - name: Verify artifacts
+        if: always()
+        shell: bash
+        run: |
+          echo "--- build/ ---"
+          ls -lh build/ || true
+          APK=build/MetroS25.apk
+          [ "${{ inputs.mode }}" = "dev" ] && APK=build/MetroS25_dev.apk
+          if [ -f "$APK" ]; then
+            echo "APK OK: $APK"
+            ls -l "$APK"
+            sha256sum "$APK"
+          else
+            echo "::warning::No APK at $APK - see build/build_report_*.txt and the log artifact."
+          fi
+          echo "--- build report ---"
+          cat build/build_report_release.txt 2>/dev/null || cat build/build_report_dev.txt 2>/dev/null || true
+
+      # Makes the result readable straight from the run page (phone browser, no artifact download):
+      # status, applied settings, SHA256 and the tail of the build log.
+      - name: Publish run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## MetroS25 build — ${{ inputs.mode || 'release' }}"
+            echo ""
+            echo '```'
+            cat build/build_report_release.txt 2>/dev/null || cat build/build_report_dev.txt 2>/dev/null || echo "no build report found"
+            echo '```'
+            APK=build/MetroS25.apk
+            [ "${{ inputs.mode }}" = "dev" ] && APK=build/MetroS25_dev.apk
+            if [ -f "$APK" ]; then
+              echo "**APK:** \`$APK\` — $(stat -c%s "$APK") bytes"
+              echo ""
+              echo "**SHA256:** \`$(sha256sum "$APK" | cut -d' ' -f1)\`"
+            else
+              echo "**No APK produced.** See the log tail below."
+            fi
+            echo "<details><summary>last 80 log lines</summary>"
+            echo ""
+            echo '```'
+            tail -n 80 build/build_android_release.log 2>/dev/null || tail -n 80 build/build_android_dev.log 2>/dev/null || echo "no build log found"
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK + report + log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MetroS25-${{ inputs.mode || 'release' }}-apk
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/MetroS25.apk
+            build/MetroS25_dev.apk
+            build/build_report_release.txt
+            build/build_report_dev.txt
+            build/build_android_release.log
+            build/build_android_dev.log
+            build/build_android*.log
+            build/*.symbols.zip

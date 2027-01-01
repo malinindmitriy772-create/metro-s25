@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MetroS25 vertical slice - custom main manifest (spec 4.3).
+     VIBRATE is required by DiegeticHealthSystem (Android VibrationEffect haptics). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <uses-feature android:name="android.hardware.vulkan.version"
+                  android:version="0x401000"
+                  android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen"
+                  android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad"
+                  android:required="false" />
+
+    <application android:label="@string/app_name"
+                 android:icon="@mipmap/app_icon"
+                 android:allowBackup="false"
+                 android:hasCode="true"
+                 android:extractNativeLibs="true"
+                 android:resizeableActivity="true"
+                 android:theme="@style/UnityThemeSelector">
+
+        <activity android:name="com.unity3d.player.UnityPlayerActivity"
+                  android:exported="true"
+                  android:launchMode="singleTask"
+                  android:screenOrientation="landscape"
+                  android:resizeableActivity="true"
+                  android:configChanges="locale|fontScale|keyboard|keyboardHidden|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode|density"
+                  android:excludeFromRecents="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+            <meta-data android:name="unityplayer.ForwardNativeEventsToDalvik" android:value="false" />
+        </activity>
+
+        <meta-data android:name="android.max_aspect" android:value="2.4" />
+        <meta-data android:name="com.samsung.android.variable.refresh_rate"
+                   android:value="true"
+                   tools:replace="android:value" />
+    </application>
+</manifest>

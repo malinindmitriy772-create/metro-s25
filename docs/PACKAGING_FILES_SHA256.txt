@@ -1,0 +1,13 @@
+MetroS25 — packaging / build-tooling files (pass 6, 2027-01-01)
+SHA-256 of the build entry points (local + cloud).
+
+9268b2e4db26d0fc8a9c2823112940021b0b8364ed288e18985e0c5bdee49fcf  build_apk.sh
+cd1fc452bcf8b87452588ff321b6c8aa9114f4515912d79ea78222cd8f54ee0a  build_apk.bat
+e8cafc5e1418fb06eef0dc97e15517f5b3511053e960a5e1cfa3e6e2e3bee548  Assets/Editor/BuildScript.cs
+45137904361e658d76bcd7cf37221b433287c53e0dfcfed73c9e61ea63a717ee  Assets/Editor/S25BuildAndroid.cs
+f4fc1f7cd86009134485548efd50d32cfeaab3fe594d3210d660ad33fb1c0d2f  tools/build_android.sh
+0fc4ed3bc57de91982429d2656d51682fef6501e61d1e6913a4ca078ed7172b9  BUILD_APK_QUICKSTART.md
+943d0927232c4d9484253fa63bd98bcb9a359461cb54556617af81319bdee56e  .github/workflows/build-android.yml
+b34191dd313701c41ac4ae9fd8db86e27b47d57bf41cd844674d60dcbb1916de  .github/workflows/activation.yml
+c08b44093ce9f10238172be52e7efbc30e5d6e7f023b65db733c91e790b3ebbd  tools/github/00-setup.yml
+e8002fac58e62f780442cd1177bf8183d64630e59d2865f9576515cb1e9becb6  CLOUD_BUILD_FROM_PHONE.md

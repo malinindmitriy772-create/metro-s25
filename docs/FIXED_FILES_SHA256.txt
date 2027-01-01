@@ -1,0 +1,49 @@
+# SHA-256 of every source file AFTER the pass-2 fixes
+# Diff against docs/RESTORED_FILES_SHA256.txt to see exactly what changed.
+
+## Files modified in pass 2 (delivered code, bug fixes requested by the owner)
+- Assets/Scripts/AI/HumanoidEnemy.cs
+    added attackMask field; FireShotAtPlayer() now raycasts against attackMask
+- Assets/Scripts/AI/MutantNosalis.cs
+    flee target snapped to the NavMesh via NavMesh.SamplePosition (new ProjectToNavMesh helper)
+- Assets/Scripts/Weapons/WeaponBase.cs
+    PerformHitscanShot() gained spawnVfx parameter; per-shot flash/tracer/casing/OnFired gated
+- Assets/Scripts/Weapons/DupletShotgun.cs
+    only the first pellet spawns per-shot VFX
+- Assets/Scripts/Core/ObjectPoolManager.cs
+    MaxCapacity is now enforced (CanGrow + per-type created counters)
+- Assets/Scripts/Survival/DiegeticHealthSystem.cs
+    mixer cutoff written only on change; warns once if the parameter is not exposed
+- Assets/Scripts/Performance/S25PerformanceManager.cs
+    auto-collected lights exclude the player's flashlight/lighter
+- Assets/Scripts/Player/MobileInputRouter.cs
+    joystick knob visual driven from _touchMove; gyro bias averaged over 15 frames
+
+## Current hashes
+
+03a71e7c48c4b92deb7a7235c1f3ca3ae78b9ddee533ec02cf67365c63ed51aa     2924  Assets/Editor/S25AutoInstaller.cs
+cbb5bdec611abd1d5b218ca4547b7194657be235a386496dc74fc07d630c951d     9360  Assets/Editor/S25BuildAndroid.cs
+b6bfed0505396282ea199c4ca24db927a964d09d1492356e55f3fafbe6006c82    13569  Assets/Editor/S25SceneTools.cs
+4a78c6b3bc8b635cb4f690c63e01a1a17f39406cda5d472498c041c20119ca83    11769  Assets/Editor/S25URPSetup.cs
+5a4276a96cdf5c68227b713982d8e9d63c0229bb8399d4948ebe76985aadfabf     5382  Assets/Scripts/AI/EnemyAIBase.cs
+7d45838eb899e5c7d9136889b65d0ee6c1c391af26ac08853c12c44b3c0b63c0     5277  Assets/Scripts/AI/HumanoidEnemy.cs
+4b72e4bf02c9bbd9ef74dccd69ac6a160024bf63757510daacc2ebfadb7a51ee     4746  Assets/Scripts/AI/MutantNosalis.cs
+361c7b3f45d186ec3b42dc5d82b8aedd8786e1a633c141132150b5508a8a3598     6157  Assets/Scripts/Audio/AtmosphereAudioController.cs
+32e40156d7b7fe4b9e8e040549fca776f6b9d9f77bc5d39ae38cfc3b39b461ee     1433  Assets/Scripts/Core/GameTypes.cs
+718c8014963d8911444fc0c65e1542fecd2f2130da0db61118c64db82d5285ea     6673  Assets/Scripts/Core/ObjectPoolManager.cs
+93384ae657b67f145ed1bd436fa38f300573179ab57b00c5a79dca02e07dce97     8261  Assets/Scripts/Performance/S25PerformanceManager.cs
+40de4b53782e321522d00f9b3aeb35596d33d5bbcc2d8d769f265d7675b57505     7360  Assets/Scripts/Player/FirstPersonController.cs
+6bbf472bba03d6ea48e3c96c15e136d725b0f97a54b6a07bfc036f803fbb5ebc    18110  Assets/Scripts/Player/MobileInputRouter.cs
+6bd76441f5ff6e9edbc7f02f83c6ae804aef08464dc902fd43cd351fcbb7fad5     3046  Assets/Scripts/Stealth/PlayerLightDetector.cs
+9f59b74a12bb94e9a8dae52192ba9e1266e0cf5e10c9ff3bea5a23ebf16f6660     5344  Assets/Scripts/Survival/DiegeticHealthSystem.cs
+b5ae480917629d94ccfdd1649c7179a6ea32dc51e23eb6e92069965c5a1ee10d     4208  Assets/Scripts/Survival/FlashlightAndDynamo.cs
+ea5d7ca5cafb5dddeb58b29433d6171acc48131684ae5879db2f568df9077471     5877  Assets/Scripts/Survival/GasMaskSystem.cs
+c51efc4181741c662a222a169c0c3532dc4595f7c001ce9cf9db949da33725ab     1530  Assets/Scripts/Survival/LighterController.cs
+a8abc72c41ae836f088a5f1f5e2c0dc721ea0cd48373dcabf77ba7486555c295     2888  Assets/Scripts/Survival/WristWatchController.cs
+e088a45a1ae2342a87920f0c21bcb6d02832dd4d82c60b547eb5ef620fa5cc32     4545  Assets/Scripts/UI/S25HudButton.cs
+baf640f572fd273819c51b12bd56bbac628e4a3f99af1818bcb55b2ed98048d3     4210  Assets/Scripts/Weapons/BastardSMG.cs
+9e4e2b0804c4b7f9323a963bc790605848f6b91f7265af204911ccf993239044     2143  Assets/Scripts/Weapons/DupletShotgun.cs
+4d2876f9a979d67c21fda959a1215d79b308ea29b5808529815160098cae4b28     7896  Assets/Scripts/Weapons/WeaponBase.cs
+9c16c3412481ceedecd333003cc00a3faacff9eafa63e6ac24832d77bbf9a4d1     2538  Assets/Scripts/Weapons/WeaponManager.cs
+05e73c56294128aa5bef18ce13633dd83a6cc9c558a4f2bfe3a99b3881ad6ab4     4780  Assets/Shaders/GasMaskGlass.shader
+8fc23471a19575cb74c2e4bcf66a73a399d97ddd4d01c86598164524da809ab9     4365  Assets/Shaders/VolumetricLightCone.shader

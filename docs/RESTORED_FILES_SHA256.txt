@@ -1,0 +1,27 @@
+# SHA-256 of the 21 restored source files (19 C# + 2 shaders) AS DELIVERED (pass 1 baseline)
+# Restored byte-exactly from section 8 of MetroS25_Build_Handoff_Spec.md.
+# NOTE: 7 of these files were intentionally modified in pass 2 (bug fixes) - see docs/FIXED_FILES_SHA256.txt
+#       This file stays as the immutable 'as delivered' reference to diff against.
+
+5a4276a96cdf5c68227b713982d8e9d63c0229bb8399d4948ebe76985aadfabf     5382  Assets/Scripts/AI/EnemyAIBase.cs
+31bbf6a88cfb8b5175e9cd46db24b012dcfc998ce4dc7b3dc0457fd1c4f204e0     5055  Assets/Scripts/AI/HumanoidEnemy.cs
+eec3c28e250c8466b226acda519c7a67d8bc793814a72b9b37bf28df0fe5dac1     4152  Assets/Scripts/AI/MutantNosalis.cs
+361c7b3f45d186ec3b42dc5d82b8aedd8786e1a633c141132150b5508a8a3598     6157  Assets/Scripts/Audio/AtmosphereAudioController.cs
+32e40156d7b7fe4b9e8e040549fca776f6b9d9f77bc5d39ae38cfc3b39b461ee     1433  Assets/Scripts/Core/GameTypes.cs
+0aac7114a05da63577183e1b471929b30140cc02731142d626d0733aea570f90     5989  Assets/Scripts/Core/ObjectPoolManager.cs
+4dcaffbf6640f2d4f123631d027470762aefc28372277f6a1f4cb0d2455154f4     7272  Assets/Scripts/Performance/S25PerformanceManager.cs
+40de4b53782e321522d00f9b3aeb35596d33d5bbcc2d8d769f265d7675b57505     7360  Assets/Scripts/Player/FirstPersonController.cs
+12b9f1f68a1d2395c09059dcb4494ca35f355fa9f30b5b388787f3520edc250e    16628  Assets/Scripts/Player/MobileInputRouter.cs
+6bd76441f5ff6e9edbc7f02f83c6ae804aef08464dc902fd43cd351fcbb7fad5     3046  Assets/Scripts/Stealth/PlayerLightDetector.cs
+e7ad2bc926e4be70b670693e800042cb956aaf451f8705bd90b071c1a481ca0e     4568  Assets/Scripts/Survival/DiegeticHealthSystem.cs
+b5ae480917629d94ccfdd1649c7179a6ea32dc51e23eb6e92069965c5a1ee10d     4208  Assets/Scripts/Survival/FlashlightAndDynamo.cs
+ea5d7ca5cafb5dddeb58b29433d6171acc48131684ae5879db2f568df9077471     5877  Assets/Scripts/Survival/GasMaskSystem.cs
+c51efc4181741c662a222a169c0c3532dc4595f7c001ce9cf9db949da33725ab     1530  Assets/Scripts/Survival/LighterController.cs
+a8abc72c41ae836f088a5f1f5e2c0dc721ea0cd48373dcabf77ba7486555c295     2888  Assets/Scripts/Survival/WristWatchController.cs
+e088a45a1ae2342a87920f0c21bcb6d02832dd4d82c60b547eb5ef620fa5cc32     4545  Assets/Scripts/UI/S25HudButton.cs
+baf640f572fd273819c51b12bd56bbac628e4a3f99af1818bcb55b2ed98048d3     4210  Assets/Scripts/Weapons/BastardSMG.cs
+ca41bf9f1d8d283a0818cd1b89fad218b96a68b1d4793342a8f0eba3ee602568     2043  Assets/Scripts/Weapons/DupletShotgun.cs
+f0a1de0f67b0b043d3033c900771e2714c3ea8bd361e60012738fb1003f03911     7547  Assets/Scripts/Weapons/WeaponBase.cs
+9c16c3412481ceedecd333003cc00a3faacff9eafa63e6ac24832d77bbf9a4d1     2538  Assets/Scripts/Weapons/WeaponManager.cs
+05e73c56294128aa5bef18ce13633dd83a6cc9c558a4f2bfe3a99b3881ad6ab4     4780  Assets/Shaders/GasMaskGlass.shader
+8fc23471a19575cb74c2e4bcf66a73a399d97ddd4d01c86598164524da809ab9     4365  Assets/Shaders/VolumetricLightCone.shader

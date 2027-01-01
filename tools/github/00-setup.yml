@@ -1,0 +1,38 @@
+name: 00 setup (unpack + .alf)
+# Единственный файл, который нужно вставить руками (телефон): .github/workflows/00-setup.yml
+# Делает сразу две вещи за один запуск:
+#   1) распаковывает загруженный MetroS25.zip в корень репозитория и коммитит его;
+#   2) сразу запрашивает файл активации Unity (.alf) и кладёт его в артефакты.
+# После запуска этот файл удаляет сам себя - дальше живут build-android.yml и activation.yml.
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean; docker system prune -af --volumes || true; df -h /
+      - name: Unpack MetroS25.zip
+        run: |
+          set -e
+          z=$(ls *.zip | head -1); mkdir -p /tmp/u; unzip -q -o "$z" -d /tmp/u
+          [ -d /tmp/u/Assets ] && s=/tmp/u || s=$(dirname $(find /tmp/u -maxdepth 3 -name Assets -type d | head -1))
+          cp -a "$s"/. . ; rm -f "$z" .github/workflows/00-setup.yml
+          git config user.name ci ; git config user.email ci@users.noreply.github.com
+          git add -A ; git commit -m "unpack MetroS25" || true ; git push
+      - name: Request Unity activation file
+        id: alf
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: 6000.0.32f1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unity-activation-file-alf
+          path: ${{ steps.alf.outputs.filePath }}
+          retention-days: 14
+          if-no-files-found: error
