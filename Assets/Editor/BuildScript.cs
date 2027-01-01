@@ -45,6 +45,24 @@ public static class BuildScript
         Finish(true, null);
     }
 
+    /// <summary>
+    /// Opens the vertical-slice scene in the Editor and reports what Unity made of it, without
+    /// touching the Gradle/IL2CPP pipeline. Used by CI as a fast gate after scene edits:
+    /// <c>-executeMethod BuildScript.CheckScene</c>.
+    /// </summary>
+    public static void CheckScene()
+    {
+        const string scenePath = "Assets/Scenes/TunnelVerticalSlice.unity";
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+            scenePath, UnityEditor.SceneManagement.OpenSceneMode.Single);
+        int roots = scene.GetRootGameObjects().Length;
+        var all = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
+        int behaviours = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None).Length;
+        Debug.Log("[S25] Scene opened: " + scenePath);
+        Debug.Log("[S25] Root objects: " + roots + " | GameObjects: " + all.Length + " | MonoBehaviours: " + behaviours);
+        Finish(true, null);
+    }
+
     private static void Finish(bool ok, string apkRelativePath)
     {
         MetroS25.EditorTools.S25BuildAndroid.CloseLog();
