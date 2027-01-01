@@ -309,7 +309,7 @@ def build_scene():
     P.add_mesh(led, "Sphere", MAT_LIT + "LedEmissive.mat", cast_shadows=0)
 
     # ============================================================ HUD
-    hud = Node("HUD", None)
+    hud = Node("HUD", None, ui=True)   # Canvas lives on a RectTransform, not a Transform
     hud.comps.append(FieldsComp("Canvas", 223, {
         "m_RenderMode": 0, "m_Camera": "{fileID: 0}", "m_PlaneDistance": 100,
         "m_PixelPerfect": 0, "m_ReceivesEvents": 1, "m_OverrideSorting": 0,
