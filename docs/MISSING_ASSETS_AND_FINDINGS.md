@@ -138,3 +138,29 @@ editor if you want prefab-based spawning.
 
 Optional: swap the primitive enemy bodies for real rigs (then re-fit the `CapsuleCollider` sizes) and
 re-bake the NavMesh (it is rebuilt automatically by `MetroS25 → 0. Run Full Bootstrap`).
+
+---
+
+## 5. Pass 6 — real-editor blockers found by the cloud build (all fixed)
+
+The stub-Roslyn pass could not see these; the cloud build on the real Unity 6000.0.32f1 editor did.
+Each one is fixed at the source (generator or C#), re-verified by a green build.
+
+| # | Symptom in the Unity log | Root cause | Fix |
+| --- | --- | --- | --- |
+| 1 | `error CS0117: 'NavMeshSurface' does not contain a definition for 'CollectObjects'` | in AI Navigation 2.0.5 `CollectObjects` is a top-level enum in `Unity.AI.Navigation`, not nested in the class | `CollectObjects.Children` (2 sites, `S25SceneTools.cs`) |
+| 2 | `error CS0117: 'PlayerSettings.Android' does not contain a definition for 'targetDevices'` | `targetDevices` / `AndroidTargetDevice` were removed in Unity 6 | line removed; device coverage is `targetArchitectures = ARM64` only (already set) |
+| 3 | `Component (MonoBehaviour) has a broken GameObject reference. Fixing.` | class-114 documents were written with the component name (`Text:`, `Image:`, `CanvasScaler:` …) as YAML root key | generator now always writes `MonoBehaviour:` (38 documents); the type is identified by `m_Script` |
+| 4 | `Unable to parse file …: [Parser Failure: Expected closing '}']` ×15 | `m_FontData` is a serializable class and was emitted inline (`{...}`); Unity writes such fields as nested blocks | new `BlockMap` value type in `tools/unitygen_core.py`; `m_FontData` emitted as a block |
+| 5 | `[Exception] ArgumentException: Invalid value of 'activeInputHandler' setting: -1` | the setting was absent from `ProjectSettings.asset` | `activeInputHandler: 1` = Input System Package (New), spec §3 |
+| 6 | `Texture compression: NOT SET automatically (AndroidBuildConfig null)` | reflection path (`UnityEditor.Android.UserBuildSettings.AndroidBuildConfig`) returns null in Unity 6 | documented `EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC`, reflection kept as fallback → report now says `Texture compression: ASTC (per-texture overrides 4x4 / 6x6)` |
+| 7 | `Creating missing RectTransform component for Canvas in HUD` | `HUD` node was created without `ui=True`, so it got a `Transform` | `Node("HUD", None, ui=True)` |
+
+Substitutions listed in §1 (primitives, silent audio, default shader textures, procedural level) are
+**unchanged** — the APK ships the same placeholder art. What changed is that the scene now loads
+cleanly, so those placeholders are actually present at runtime instead of being dropped by the parser.
+
+Build artifacts for this pass: `build/MetroS25.apk` (22 778 469 bytes,
+sha256 `d172121d85615f84ba66da5985d93f2f3ba55cfbf0abc46ccc7fa561b3e81b59`),
+`build/build_report_release.txt`, `build/build_android_release.log`.
+Full details: `docs/BUILD_VERIFICATION_LOG.md`.
