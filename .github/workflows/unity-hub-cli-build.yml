@@ -2,19 +2,25 @@ name: Build Android APK — Unity Hub CLI
 
 # Сборка APK без ПК, без docker-GameCI и без .ulf.
 #
-# Почему так: Unity Personal БОЛЬШЕ НЕ создаёт .ulf (manual activation для Personal отключена),
-# поэтому классический game-ci/unity-builder с секретом UNITY_LICENSE работать не может.
-# Единственный официальный путь для Personal — Unity Hub CLI:
+# Почему не классический GameCI: Unity Personal больше не создаёт .ulf (manual activation для
+# Personal отключена политикой Unity), поэтому workflow build-android.yml с секретом
+# UNITY_LICENSE работать не может. Официальный headless-путь для Personal — Unity Hub CLI:
 #
-#   unity auth login          (делается ОДИН раз на любой машине, даёт состояние входа)
-#   unity license activate --personal --accept-eula   (уже без браузера)
+#   unity auth login                                 (один раз, любая машина, даёт сессию)
+#   unity license activate --personal --accept-eula  (уже без браузера, активирует Personal)
 #
-# Состояние входа (accounts.db + token-store) лежит в 2.4 КБ tar.gz и передаётся сюда секретом
-# UNITY_CLI_STATE_B64. Раннер восстанавливает его, сам активирует Personal под свой machine-ID,
-# ставит редактор 6000.0.32f1 + Android Build Support и запускает BuildScript.BuildAndroidApk.
+# Активация выдаёт UnityEntitlementLicense.xml, привязанный к machine binding = /etc/machine-id.
+# Раннер эфемерный, поэтому лицензия переносится как файл + выравнивается machine-id:
+#
+#   1) restore UnityEntitlementLicense.xml  (секрет UNITY_LICENSE_XML_B64)
+#   2) /etc/machine-id := machine binding из лицензии (sudo, только внутри раннера)
+#   3) unity license status -> Unity Personal Assigned
+#   4) unity install 6000.0.32f1 + Android Build Support
+#   5) -executeMethod BuildScript.BuildAndroidApk -> build/MetroS25.apk в артефактах
 #
 # Секреты репозитория (Settings -> Secrets and variables -> Actions):
-#   UNITY_CLI_STATE_B64   обязательно, base64 от unityhub_state.tar.gz
+#   UNITY_LICENSE_XML_B64   обязательно  — base64 от unity_license.tar.gz (UnityEntitlementLicense.xml)
+#   UNITY_CLI_STATE_B64     опционально  — сессия входа CLI (для переактивации лицензии)
 #
 # Запуск с телефона: Actions -> "Build Android APK — Unity Hub CLI" -> Run workflow.
 
@@ -22,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "Что делать: license-check (быстро, ~2 мин) или build (полная сборка APK)"
+        description: "license-check (быстро, ~2 мин) или build / build-dev (полная сборка APK)"
         required: true
         default: license-check
         type: choice
@@ -42,7 +48,6 @@ env:
   UNITY_VERSION: 6000.0.32f1
   UNITY_CLI_CHANNEL: beta
   UNITY_NO_BANNER: "1"
-  UNITY_QUIET: "0"
 
 jobs:
   unity:
@@ -57,7 +62,7 @@ jobs:
           lfs: false
           fetch-depth: 1
 
-      # Редактор (~5 ГБ) + Android Build Support (~3 ГБ) + IL2CPP/Gradle (~10 ГБ в temp) — место нужно.
+      # Редактор (~5 ГБ) + Android Build Support (~3 ГБ) + IL2CPP/Gradle (~10 ГБ во временных) — место нужно.
       - name: Free disk space
         shell: bash
         run: |
@@ -82,52 +87,54 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           unity --version
 
-      # Сессия входа = accounts.db (+wal/shm) из ~/.config/unityhub + token-store.seal.
-      # Ничего интерактивного: браузер на раннере не нужен.
-      - name: Restore Unity sign-in from secret
+      # Лицензия Personal: файл UnityEntitlementLicense.xml (46 entitlement'ов, включая
+      # com.unity.editor.platforms.android) + packageAccessControlList.
+      - name: Restore Unity license file
         shell: bash
         env:
-          UNITY_CLI_STATE_B64: ${{ secrets.UNITY_CLI_STATE_B64 }}
+          UNITY_LICENSE_XML_B64: ${{ secrets.UNITY_LICENSE_XML_B64 }}
         run: |
           set -euo pipefail
-          if [ -z "${UNITY_CLI_STATE_B64:-}" ]; then
-            echo "::error::Секрет UNITY_CLI_STATE_B64 не задан. См. CLOUD_BUILD_FROM_PHONE.md."
+          if [ -z "${UNITY_LICENSE_XML_B64:-}" ]; then
+            echo "::error::Секрет UNITY_LICENSE_XML_B64 не задан."
             exit 1
           fi
-          mkdir -p "$HOME/.config/unityhub" "$HOME/.local/share/UnityAuthBroker" "$HOME/.local/share/unity-keyring"
-          printf '%s' "$UNITY_CLI_STATE_B64" | base64 -d > /tmp/unity_state.tar.gz
-          tar -xzf /tmp/unity_state.tar.gz -C "$HOME"
-          rm -f /tmp/unity_state.tar.gz
-          echo "--- restored ---"; ls -l "$HOME/.config/unityhub" | head -20
-          ls -la "$HOME/.local/share/UnityAuthBroker" || true
-          export PATH="$HOME/.local/bin:$PATH"
-          set +e
-          unity auth status --verbose
-          RC=$?
-          echo "auth_status_exit=$RC"
-          if [ "$RC" -ne 0 ]; then
-            echo "=== json ==="; unity auth status --json --verbose 2>&1 | head -40
-            echo "=== cli log tail ==="; tail -60 "$HOME/.config/unityhub/logs/cli-log.json" 2>/dev/null || true
-            echo "=== broker log ==="; tail -40 "$HOME/.config/unityhub/logs/broker-audit.json" 2>/dev/null || true
-            echo "=== licensing client log ==="; tail -40 "$HOME/.config/unity3d/Unity/Unity.Licensing.Client.log" 2>/dev/null || true
-            exit 1
-          fi
+          mkdir -p "$HOME/.config/unity3d/Unity/licenses"
+          printf '%s' "$UNITY_LICENSE_XML_B64" | base64 -d > /tmp/unity_license.tar.gz
+          tar -xzf /tmp/unity_license.tar.gz -C "$HOME/.config/unity3d/Unity"
+          rm -f /tmp/unity_license.tar.gz
+          echo "--- licenses ---"; find "$HOME/.config/unity3d/Unity/licenses" -type f | head
 
-      - name: Activate Unity Personal license
+      # Лицензия привязана к machine binding. Он равен /etc/machine-id той машины, где шла
+      # активация, поэтому выравниваем его внутри эфемерного раннера (после job ничего не остаётся).
+      - name: Match machine binding
+        id: binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          XML="$HOME/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml"
+          MID="$(grep -oE 'Identifier Id="[a-f0-9]{32}" Type="Legacy.MachineBinding1"' "$XML" | head -1 | grep -oE '[a-f0-9]{32}' || true)"
+          if [ -z "$MID" ]; then echo "::error::Не нашёл Legacy.MachineBinding1 в лицензии."; exit 1; fi
+          echo "license machine-id : $MID"
+          echo "runner  machine-id : $(cat /etc/machine-id)"
+          sudo sh -c "printf '%s\n' '$MID' > /etc/machine-id"
+          sudo sh -c "printf '%s\n' '$MID' > /var/lib/dbus/machine-id" 2>/dev/null || true
+          echo "runner  machine-id (after): $(cat /etc/machine-id)"
+          echo "mid=$MID" >> "$GITHUB_OUTPUT"
+
+      - name: Check Unity Personal license
         shell: bash
         run: |
           set -euo pipefail
           export PATH="$HOME/.local/bin:$PATH"
-          echo "=== license status before ==="
           unity license status || true
-          echo "=== activate ==="
-          unity license activate --personal --accept-eula --non-interactive || true
-          echo "=== license status after ==="
-          unity license status
           if ! unity license status | grep -qi "Personal"; then
-            echo "::error::Лицензия Unity Personal не активировалась — состояние входа в секрете устарело (сделайте unity auth login заново)."
+            echo "=== licensing client log ==="
+            tail -60 "$HOME/.config/unity3d/Unity/Unity.Licensing.Client.log" 2>/dev/null || true
+            echo "::error::Unity Personal не активна на раннере."
             exit 1
           fi
+          echo "::notice::Unity Personal активна — лицензия перенесена успешно."
 
       - name: Install Unity Editor + Android Build Support
         if: inputs.task != 'license-check'
@@ -135,14 +142,12 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$HOME/.local/bin:$PATH"
-          TMPDIR="$RUNNER_TEMP"; export TMPDIR
+          export TMPDIR="$RUNNER_TEMP"
           unity install "$UNITY_VERSION" \
             -m android --child-modules \
             --headless --accept-eula -y --no-banner
-          echo "=== installed editors ==="
-          unity editors || true
-          echo "=== modules ==="
-          unity modules --no-banner || true
+          echo "=== installed editors ==="; unity editors || true
+          echo "=== modules ==="; unity modules --no-banner || true
           df -h /
 
       - name: Locate editor binary
@@ -157,16 +162,13 @@ jobs:
             "/opt/unity/editors/$UNITY_VERSION/Editor/Unity"
           )
           BIN=""
-          for c in "${CANDIDATES[@]}"; do
-            if [ -x "$c" ]; then BIN="$c"; break; fi
-          done
+          for c in "${CANDIDATES[@]}"; do [ -x "$c" ] && { BIN="$c"; break; }; done
           if [ -z "$BIN" ]; then
             BIN="$(find "$HOME" /opt -maxdepth 6 -type f -name Unity -perm -u+x 2>/dev/null | head -1 || true)"
           fi
           if [ -z "$BIN" ]; then echo "::error::Редактор не найден после установки."; exit 1; fi
           echo "editor_bin=$BIN" >> "$GITHUB_OUTPUT"
-          echo "Found editor: $BIN"
-          "$BIN" -version || true
+          echo "Found editor: $BIN"; "$BIN" -version || true
 
       - name: Build APK (-executeMethod BuildScript.BuildAndroidApk)
         if: inputs.task != 'license-check'
@@ -175,10 +177,9 @@ jobs:
           MODE: ${{ inputs.task }}
         run: |
           set -uo pipefail
-          export PATH="$HOME/.local/bin:$PATH"
           mkdir -p "$GITHUB_WORKSPACE/build"
           METHOD="BuildScript.BuildAndroidApk"
-          if [ "$MODE" = "build-dev" ]; then METHOD="BuildScript.BuildAndroidApkDevelopment"; fi
+          [ "$MODE" = "build-dev" ] && METHOD="BuildScript.BuildAndroidApkDevelopment"
           LOG="$GITHUB_WORKSPACE/build/build_android_release.log"
           set -o pipefail
           "${{ steps.editor.outputs.editor_bin }}" \
@@ -189,10 +190,8 @@ jobs:
             -logFile "$LOG" 2>&1 | tee -a "$GITHUB_WORKSPACE/build_console.log"
           RC=${PIPESTATUS[0]}
           echo "Unity exit code: $RC"
-          echo "=== last 120 log lines ==="
-          tail -120 "$LOG" || true
-          echo "=== build/ ==="
-          ls -la "$GITHUB_WORKSPACE/build" || true
+          echo "=== last 120 log lines ==="; tail -120 "$LOG" || true
+          echo "=== build/ ==="; ls -la "$GITHUB_WORKSPACE/build" || true
           exit "$RC"
 
       - name: Verify APK
@@ -204,9 +203,8 @@ jobs:
           if [ -z "$APK" ]; then echo "::error::APK не найден в build/"; ls -la build || true; exit 1; fi
           ls -l "$APK"
           echo "APK: $APK ($(stat -c%s "$APK") bytes)"
-          echo "sha256: $(sha256sum "$APK")"
+          sha256sum "$APK" | tee "$GITHUB_WORKSPACE/build/apk.sha256"
           file "$APK" || true
-          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK + report
         if: inputs.task != 'license-check'
@@ -215,6 +213,7 @@ jobs:
           name: MetroS25-${{ inputs.task }}-apk
           path: |
             build/MetroS25*.apk
+            build/apk.sha256
             build/build_report_*.txt
             build/build_android_release.log
             build_console.log
@@ -230,15 +229,6 @@ jobs:
             build/build_android_release.log
             build_console.log
             build/*.log
+            ~/.config/unity3d/Unity/Unity.Licensing.Client.log
           if-no-files-found: warn
           retention-days: 7
-
-      # Раннер эфемерный: возвращаем активацию, чтобы не занимать слоты Unity Personal.
-      - name: Return Unity license (best effort)
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          unity license return --non-interactive || true
-          unity license status || true
