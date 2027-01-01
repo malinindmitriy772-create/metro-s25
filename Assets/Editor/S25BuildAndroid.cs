@@ -333,7 +333,8 @@ namespace MetroS25.EditorTools
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
             report.AppendLine("Managed stripping: Medium");
 
-            PlayerSettings.Android.targetDevices = AndroidTargetDevice.Full;
+            // PlayerSettings.Android.targetDevices / AndroidTargetDevice were removed in Unity 6;
+            // device coverage is expressed through targetArchitectures (ARM64 only) below.
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.metros25.verticalslices");
             PlayerSettings.Android.bundleVersionCode = 1;
             PlayerSettings.bundleVersion = "0.1.0";
