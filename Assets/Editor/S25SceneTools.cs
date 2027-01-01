@@ -141,13 +141,13 @@ namespace MetroS25.EditorTools
             if (surface == null)
             {
                 surface = tunnel.AddComponent<NavMeshSurface>();
-                surface.collectObjects = NavMeshSurface.CollectObjects.Children;
+                surface.collectObjects = CollectObjects.Children;
                 surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.RenderMeshes;
                 surface.layerMask = ~0;
                 Debug.Log("[S25] Added NavMeshSurface to Tunnel.");
             }
 
-            surface.collectObjects = NavMeshSurface.CollectObjects.Children;
+            surface.collectObjects = CollectObjects.Children;
             surface.BuildNavMesh();
 
             if (surface.navMeshData != null)
