@@ -161,16 +161,29 @@ def renderer_fields(mat_names, cast_shadows=1):
 
 
 def emit_raw_component(kind, tag, fid, go_id, extra_lines):
+    # Class 114 documents always use "MonoBehaviour:" as their root key in Unity's YAML - the
+    # concrete component type is identified by m_Script. Writing e.g. "Image:" instead makes the
+    # Editor report a parser failure / broken GameObject reference for the whole scene.
+    root_key = "MonoBehaviour" if tag == 114 else kind
     head = [
         "--- !u!%d &%d" % (tag, fid),
-        "%s:" % kind,
+        "%s:" % root_key,
         "  m_ObjectHideFlags: 0",
         "  m_CorrespondingSourceObject: {fileID: 0}",
         "  m_PrefabInstance: {fileID: 0}",
         "  m_PrefabAsset: {fileID: 0}",
         "  m_GameObject: {fileID: %d}" % go_id,
     ]
-    return "\n".join(head + extra_lines)
+    extra = list(extra_lines)
+    if tag == 114:
+        joined = "\n".join(extra)
+        for key, default in (("m_Enabled", "  m_Enabled: 1"),
+                             ("m_EditorHideFlags", "  m_EditorHideFlags: 0"),
+                             ("m_Name", "  m_Name: "),
+                             ("m_EditorClassIdentifier", "  m_EditorClassIdentifier: ")):
+            if key not in joined:
+                extra.append(default)
+    return "\n".join(head + extra)
 
 
 class RawComp:
