@@ -28,12 +28,13 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "license-check (быстро, ~2 мин) или build / build-dev (полная сборка APK)"
+        description: "license-check (~2 мин) | scene-check (~6 мин) | build / build-dev (полная сборка APK)"
         required: true
-        default: license-check
+        default: scene-check
         type: choice
         options:
           - license-check
+          - scene-check
           - build
           - build-dev
 
@@ -157,6 +158,14 @@ jobs:
           done
           sudo ldconfig
 
+      # Редактор + Android-модули ~8 ГБ: кеш срезает повторную установку с ~5 мин до ~1 мин.
+      - name: Cache Unity Editor
+        if: inputs.task != 'license-check'
+        uses: actions/cache@v4
+        with:
+          path: ~/Unity/Hub/Editor
+          key: unity-editor-${{ env.UNITY_VERSION }}-linux-android-v1
+
       - name: Install Unity Editor + Android Build Support
         if: inputs.task != 'license-check'
         shell: bash
@@ -197,8 +206,40 @@ jobs:
           echo "=== editor version probe ==="
           "$BIN" -version || true
 
+      - name: Scene check (-executeMethod BuildScript.CheckScene)
+        if: inputs.task == 'scene-check'
+        shell: bash
+        run: |
+          set -uo pipefail
+          LOG="$GITHUB_WORKSPACE/build/scene_check.log"
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          "${{ steps.editor.outputs.editor_bin }}" \
+            -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -executeMethod BuildScript.CheckScene \
+            -logFile "$LOG"
+          RC=$?
+          echo "Unity exit code: $RC"
+          grep -a -E "\[S25\] (Scene opened|Root objects)" "$LOG" || true
+          echo "=== parse / import problems ==="
+          grep -a -E "Parser Failure|broken GameObject|\[Error\]|error CS|Scripts have compiler errors" "$LOG" || echo "none"
+          if grep -qa -E "Parser Failure|Scripts have compiler errors" "$LOG"; then
+            echo "::error::Сцена не парсится или есть ошибки компиляции — см. scene_check.log"
+            exit 1
+          fi
+          exit "$RC"
+
+      - name: Upload scene check log
+        if: inputs.task == 'scene-check'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scene-check-log-${{ github.run_number }}
+          path: build/scene_check.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Build APK (-executeMethod BuildScript.BuildAndroidApk)
-        if: inputs.task != 'license-check'
+        if: inputs.task == 'build' || inputs.task == 'build-dev'
         shell: bash
         env:
           MODE: ${{ inputs.task }}
@@ -225,7 +266,7 @@ jobs:
           exit "$RC"
 
       - name: Verify APK
-        if: inputs.task != 'license-check'
+        if: inputs.task == 'build' || inputs.task == 'build-dev'
         shell: bash
         run: |
           set -euo pipefail
@@ -237,7 +278,7 @@ jobs:
           file "$APK" || true
 
       - name: Upload APK + report
-        if: inputs.task != 'license-check'
+        if: inputs.task == 'build' || inputs.task == 'build-dev'
         uses: actions/upload-artifact@v4
         with:
           name: MetroS25-${{ inputs.task }}-apk
