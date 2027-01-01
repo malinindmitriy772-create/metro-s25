@@ -1,0 +1,233 @@
+name: Build Android APK — Unity Hub CLI
+
+# Сборка APK без ПК, без docker-GameCI и без .ulf.
+#
+# Почему так: Unity Personal БОЛЬШЕ НЕ создаёт .ulf (manual activation для Personal отключена),
+# поэтому классический game-ci/unity-builder с секретом UNITY_LICENSE работать не может.
+# Единственный официальный путь для Personal — Unity Hub CLI:
+#
+#   unity auth login          (делается ОДИН раз на любой машине, даёт состояние входа)
+#   unity license activate --personal --accept-eula   (уже без браузера)
+#
+# Состояние входа (accounts.db + token-store) лежит в 2.4 КБ tar.gz и передаётся сюда секретом
+# UNITY_CLI_STATE_B64. Раннер восстанавливает его, сам активирует Personal под свой machine-ID,
+# ставит редактор 6000.0.32f1 + Android Build Support и запускает BuildScript.BuildAndroidApk.
+#
+# Секреты репозитория (Settings -> Secrets and variables -> Actions):
+#   UNITY_CLI_STATE_B64   обязательно, base64 от unityhub_state.tar.gz
+#
+# Запуск с телефона: Actions -> "Build Android APK — Unity Hub CLI" -> Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Что делать: license-check (быстро, ~2 мин) или build (полная сборка APK)"
+        required: true
+        default: license-check
+        type: choice
+        options:
+          - license-check
+          - build
+          - build-dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-cli-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UNITY_VERSION: 6000.0.32f1
+  UNITY_CLI_CHANNEL: beta
+  UNITY_NO_BANNER: "1"
+  UNITY_QUIET: "0"
+
+jobs:
+  unity:
+    name: Unity ${{ inputs.task }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 1
+
+      # Редактор (~5 ГБ) + Android Build Support (~3 ГБ) + IL2CPP/Gradle (~10 ГБ в temp) — место нужно.
+      - name: Free disk space
+        shell: bash
+        run: |
+          echo "--- disk before ---"; df -h /
+          sudo rm -rf /usr/local/lib/android          || true
+          sudo rm -rf /usr/share/dotnet               || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup      || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL     || true
+          sudo rm -rf /usr/local/share/boost          || true
+          sudo rm -rf /opt/hostedtoolcache/go         || true
+          sudo rm -rf /opt/hostedtoolcache/PyPy       || true
+          sudo apt-get clean
+          echo "--- disk after ---"; df -h /
+
+      - name: Install Unity Hub CLI (beta)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh -o /tmp/unity-cli-install.sh
+          UNITY_CLI_CHANNEL=beta bash /tmp/unity-cli-install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          unity --version
+
+      # Сессия входа = accounts.db (+wal/shm) из ~/.config/unityhub + token-store.seal.
+      # Ничего интерактивного: браузер на раннере не нужен.
+      - name: Restore Unity sign-in from secret
+        shell: bash
+        env:
+          UNITY_CLI_STATE_B64: ${{ secrets.UNITY_CLI_STATE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${UNITY_CLI_STATE_B64:-}" ]; then
+            echo "::error::Секрет UNITY_CLI_STATE_B64 не задан. См. CLOUD_BUILD_FROM_PHONE.md."
+            exit 1
+          fi
+          mkdir -p "$HOME/.config/unityhub" "$HOME/.local/share/UnityAuthBroker" "$HOME/.local/share/unity-keyring"
+          printf '%s' "$UNITY_CLI_STATE_B64" | base64 -d > /tmp/unity_state.tar.gz
+          tar -xzf /tmp/unity_state.tar.gz -C "$HOME"
+          rm -f /tmp/unity_state.tar.gz
+          echo "--- restored ---"; ls -l "$HOME/.config/unityhub" | head -20
+          export PATH="$HOME/.local/bin:$PATH"
+          unity auth status
+
+      - name: Activate Unity Personal license
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "=== license status before ==="
+          unity license status || true
+          echo "=== activate ==="
+          unity license activate --personal --accept-eula --non-interactive || true
+          echo "=== license status after ==="
+          unity license status
+          if ! unity license status | grep -qi "Personal"; then
+            echo "::error::Лицензия Unity Personal не активировалась — состояние входа в секрете устарело (сделайте unity auth login заново)."
+            exit 1
+          fi
+
+      - name: Install Unity Editor + Android Build Support
+        if: inputs.task != 'license-check'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          TMPDIR="$RUNNER_TEMP"; export TMPDIR
+          unity install "$UNITY_VERSION" \
+            -m android --child-modules \
+            --headless --accept-eula -y --no-banner
+          echo "=== installed editors ==="
+          unity editors || true
+          echo "=== modules ==="
+          unity modules --no-banner || true
+          df -h /
+
+      - name: Locate editor binary
+        if: inputs.task != 'license-check'
+        id: editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          CANDIDATES=(
+            "$HOME/Unity/Hub/Editor/$UNITY_VERSION/Editor/Unity"
+            "/opt/unity/Editor/Unity"
+            "/opt/unity/editors/$UNITY_VERSION/Editor/Unity"
+          )
+          BIN=""
+          for c in "${CANDIDATES[@]}"; do
+            if [ -x "$c" ]; then BIN="$c"; break; fi
+          done
+          if [ -z "$BIN" ]; then
+            BIN="$(find "$HOME" /opt -maxdepth 6 -type f -name Unity -perm -u+x 2>/dev/null | head -1 || true)"
+          fi
+          if [ -z "$BIN" ]; then echo "::error::Редактор не найден после установки."; exit 1; fi
+          echo "editor_bin=$BIN" >> "$GITHUB_OUTPUT"
+          echo "Found editor: $BIN"
+          "$BIN" -version || true
+
+      - name: Build APK (-executeMethod BuildScript.BuildAndroidApk)
+        if: inputs.task != 'license-check'
+        shell: bash
+        env:
+          MODE: ${{ inputs.task }}
+        run: |
+          set -uo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          METHOD="BuildScript.BuildAndroidApk"
+          if [ "$MODE" = "build-dev" ]; then METHOD="BuildScript.BuildAndroidApkDevelopment"; fi
+          LOG="$GITHUB_WORKSPACE/build/build_android_release.log"
+          set -o pipefail
+          "${{ steps.editor.outputs.editor_bin }}" \
+            -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -buildTarget Android \
+            -executeMethod "$METHOD" \
+            -logFile "$LOG" 2>&1 | tee -a "$GITHUB_WORKSPACE/build_console.log"
+          RC=${PIPESTATUS[0]}
+          echo "Unity exit code: $RC"
+          echo "=== last 120 log lines ==="
+          tail -120 "$LOG" || true
+          echo "=== build/ ==="
+          ls -la "$GITHUB_WORKSPACE/build" || true
+          exit "$RC"
+
+      - name: Verify APK
+        if: inputs.task != 'license-check'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(ls -1 "$GITHUB_WORKSPACE"/build/MetroS25*.apk 2>/dev/null | head -1 || true)"
+          if [ -z "$APK" ]; then echo "::error::APK не найден в build/"; ls -la build || true; exit 1; fi
+          ls -l "$APK"
+          echo "APK: $APK ($(stat -c%s "$APK") bytes)"
+          echo "sha256: $(sha256sum "$APK")"
+          file "$APK" || true
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK + report
+        if: inputs.task != 'license-check'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MetroS25-${{ inputs.task }}-apk
+          path: |
+            build/MetroS25*.apk
+            build/build_report_*.txt
+            build/build_android_release.log
+            build_console.log
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-cli-failure-logs-${{ github.run_number }}
+          path: |
+            build/build_android_release.log
+            build_console.log
+            build/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      # Раннер эфемерный: возвращаем активацию, чтобы не занимать слоты Unity Personal.
+      - name: Return Unity license (best effort)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          unity license return --non-interactive || true
+          unity license status || true
