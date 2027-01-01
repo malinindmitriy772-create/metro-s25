@@ -211,10 +211,13 @@ def ui_text_fields(text, size=30, anchor=4):
         "m_RaycastPadding": "{x: 0, y: 0, z: 0, w: 0}",
         "m_Maskable": 1,
         "m_OnCullStateChanged": "{m_PersistentCalls: {m_Calls: []}}",
-        "m_FontData":
-            "{m_Font: {fileID: %d, guid: %s, type: 0}, m_FontSize: %d, m_FontStyle: 1, m_BestFit: 0, "
-            "m_MinSize: 10, m_MaxSize: 60, m_Alignment: %d, m_AlignByGeometry: 0, m_RichText: 1, "
-            "m_HorizontalOverflow: 1, m_VerticalOverflow: 1, m_LineSpacing: 1}" % (FONT_DEFAULT, BUILTIN_RESOURCES, size, anchor),
+        "m_FontData": BlockMap({
+            "m_Font": "{fileID: %d, guid: %s, type: 0}" % (FONT_DEFAULT, BUILTIN_RESOURCES),
+            "m_FontSize": size, "m_FontStyle": 1, "m_BestFit": 0,
+            "m_MinSize": 10, "m_MaxSize": 60, "m_Alignment": anchor,
+            "m_AlignByGeometry": 0, "m_RichText": 1,
+            "m_HorizontalOverflow": 1, "m_VerticalOverflow": 1, "m_LineSpacing": 1,
+        }),
         "m_Text": text,
     }
 
