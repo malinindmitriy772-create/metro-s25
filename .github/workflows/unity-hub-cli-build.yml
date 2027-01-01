@@ -156,25 +156,6 @@ jobs:
               && echo "installed $p" || echo "skip $p (not available)"
           done
           sudo ldconfig
-          echo "=== libxml2 in loader cache ==="
-          ldconfig -p | grep -i "libxml2" || echo "none"
-
-          # Образ раннера несёт libxml2 3.x (libxml2.so.16), а Unity 6 слинкован с libxml2.so.2.
-          # Ставим ABI-совместимую 2.9.14 из noble в отдельный каталог и подсовываем её через
-          # LD_LIBRARY_PATH — системные библиотеки при этом не трогаем.
-          if ! ldconfig -p | grep -q "libxml2\.so\.2"; then
-            mkdir -p "$HOME/compat/libxml2"
-            DEB="libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb"
-            if curl -fsSL -o "/tmp/$DEB" "http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/$DEB"; then
-              dpkg-deb -x "/tmp/$DEB" "$HOME/compat/libxml2"
-              COMPAT="$HOME/compat/libxml2/usr/lib/x86_64-linux-gnu"
-              ls -l "$COMPAT" | head -5
-              echo "LD_LIBRARY_PATH=$COMPAT" >> "$GITHUB_ENV"
-              echo "added $COMPAT to LD_LIBRARY_PATH"
-            else
-              echo "::warning::Не удалось скачать libxml2 2.9.14"
-            fi
-          fi
 
       - name: Install Unity Editor + Android Build Support
         if: inputs.task != 'license-check'
@@ -209,9 +190,11 @@ jobs:
           if [ -z "$BIN" ]; then echo "::error::Редактор не найден после установки."; exit 1; fi
           echo "editor_bin=$BIN" >> "$GITHUB_OUTPUT"
           echo "Found editor: $BIN"
-          echo "=== unresolved shared libraries ==="
+          echo "=== unresolved shared libraries before compat layer ==="
           ldd "$BIN" 2>/dev/null | grep -i "not found" || echo "all libs resolved"
-          ldd "$BIN" 2>/dev/null | grep -ci "=>" || true
+          chmod +x "$GITHUB_WORKSPACE/tools/ci/fix-shared-libs.sh"
+          "$GITHUB_WORKSPACE/tools/ci/fix-shared-libs.sh" "$BIN"
+          echo "=== editor version probe ==="
           "$BIN" -version || true
 
       - name: Build APK (-executeMethod BuildScript.BuildAndroidApk)
